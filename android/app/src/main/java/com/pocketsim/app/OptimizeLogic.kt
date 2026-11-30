@@ -1186,8 +1186,10 @@ class OptimizeSession(
                patch 元素也照此省略、不要补写；仅当方案确需删除构件或改动载荷时才在 "model" 字段给【完整新模型】；
                整个回复输出为紧凑 JSON（不缩进、不换行），文字字段简洁；
             2. 【严禁】减少载荷、改动载荷数值或位置、放松或删除原有约束——程序会自动比对，作弊方案直接作废；
-            3. 材料只能从材料库中选各向同性的常用材料（钢、铝合金、混凝土等），优先沿用原材料；
-               不要把原材料替换为木材、复合材料；
+            3. 新增/拆分杆件的材料名必须逐字复制当前模型中被连接/被拆分杆件的 material 值
+               （无论它是木材、自定义材料还是任何其他名称，一字不改照抄，禁止换成"更常见"的材料名）；
+               "不要把材料替换为木材、复合材料"只约束更换已有杆件材料的动作——
+               原材料本身是木材/自定义材料时，照抄原材料不属于替换，必须照抄；
             4. 优化后必须仍是一个可正常求解的模型（不能悬空、不能机构化）；
             5. 不要修改网格档位字段；
             6. 若模型是三维实体（无 members），则不适用上述梁杆配方：优先加肋板/加厚危险区域/
@@ -1297,8 +1299,10 @@ class OptimizeSession(
                whole reply as compact JSON (no indentation or line breaks), concise text;
             2. NEVER reduce loads, change load values/positions, or relax/remove existing constraints —
                the app checks this automatically and discards cheating options;
-            3. Materials must be isotropic and from the built-in library (steel, aluminum, concrete);
-               prefer the original material; do not switch to wood or composites;
+            3. New/split members MUST copy the material name VERBATIM from the connected/split original
+               member (whatever it is — wood, custom material, any name; never swap it for a "more common" one);
+               the ban on switching to wood/composites applies only to CHANGING an existing member's material —
+               copying the original material is never a switch, it is required;
             4. The optimized model must remain solvable (no floating parts, no mechanism);
             5. Do not change the mesh-level field;
             6. For 3D solid models (no members) the frame recipes do not apply: prefer ribs, local

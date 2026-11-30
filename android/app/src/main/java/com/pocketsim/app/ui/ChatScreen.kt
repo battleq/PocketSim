@@ -211,6 +211,12 @@ private fun ChatContent(
             forceBuriedPipe = forceBuriedPipe,
             skill = skill,
             materialNamesProvider = { materialNames },
+            // 每次建模前现查材料库：修复引擎冷启动未就绪、或在材料库页新增材料后返回时
+            // 清单为空/过期，导致 AI 把用户指定的自定义材料（如榆木）替换成常见材料（如松木）
+            refreshMaterialNames = {
+                val names = container.engine.listMaterials(materialSystem).map { m -> m.name }
+                if (names.isNotEmpty()) materialNames = names
+            },
             language = languageCode,
             onFrameReady = onFrameReady,
             onFlowReady = onFlowReady,

@@ -48,6 +48,13 @@ class ChatSession(
      * 若作为构造参数传入，加载完成时不得不重建整个 ChatSession（会清空对话与在建请求）。
      */
     private val materialNamesProvider: () -> List<String> = { emptyList() },
+    /**
+     * 建模前刷新材料库缓存（可选）。ChatScreen 传入时，每次建模前现查一次材料库，
+     * 避免两种情况导致提示词里的材料清单过期：①Python 引擎冷启动未就绪时清单为空；
+     * ②在材料库页新增/删除材料后返回已打开的对话页。清单过期会让 AI 把用户指定的
+     * 自定义材料（如"榆木"）当成库外材料、自作主张替换成常见材料（如"松木"）。
+     */
+    private val refreshMaterialNames: suspend () -> Unit = {},
     /** 当前语言（"zh"/"en"）：决定 AI 提示词语言、材料体系术语与 App 侧提示文案 */
     private val language: String = LocaleStore.LANG_ZH,
     /** 建模完成 → 携带模型跳预览确认页 */
@@ -131,14 +138,21 @@ class ChatSession(
         val names = materialNamesProvider()
         if (english) {
             append("Available material library (built-in + web-searched + user-defined): ")
-            append(if (names.isNotEmpty()) names.joinToString(", ") else "(empty)")
-            append(". If the user mentions a material in this list, use that exact name; ")
-            append("otherwise substitute the closest built-in material and note it in model.name or questions.")
+            append(if (names.isNotEmpty()) names.joinToString(", ") else "(list not loaded)")
+            append(". HARD RULE: whenever the user names a material explicitly, copy that name VERBATIM into the ")
+            append("material field — even if it is absent from the list above or you do not know its mechanical ")
+            append("properties (the library/solver supplies them; you must not estimate or convert anything). ")
+            append("NEVER replace a user-specified material with another material, and NEVER add notes such as ")
+            append("\"temporarily substituted with X for conservatism\" in model.name / questions / narrative. ")
+            append("Only when the user names NO material may you pick a suitable common material from the list.")
         } else {
             append("当前材料库（含内置 + 联网检索 + 用户自定义）：")
-            append(if (names.isNotEmpty()) names.joinToString("、") else "（空）")
-            append("。用户提到的材料若在此列表中，直接使用该材料名；")
-            append("若不在，用最接近的内置材料代替并在 model.name 或 questions 里注明。")
+            append(if (names.isNotEmpty()) names.joinToString("、") else "（清单暂未加载）")
+            append("。铁律：用户在描述里明确说出的材料名，必须一字不改地写进 material 字段——")
+            append("即使它不在上面的清单里、或你并不了解它的力学参数（参数由材料库和求解器提供，")
+            append("你不需要估算或换算）。严禁把用户指定的材料替换成另一种材料，")
+            append("严禁在 model.name / questions / 说明文字里写\"暂按XX保守替代\"之类的备注。")
+            append("只有用户完全没提材料时，才可从清单里选一个合适的常用材料。")
         }
     }
 
@@ -248,6 +262,9 @@ class ChatSession(
                 }
             }
             val userMsg = LlmMessage("user", llmText, images)
+            // 建模前现查一次材料库：引擎冷启动/材料库页新增后，缓存可能为空或过期，
+            // 会导致 AI 把用户指定的自定义材料误判为库外材料并自行替换
+            runCatching { refreshMaterialNames() }
             val system = buildSystemPrompt()
             val messages = if (history.isEmpty()) {
                 listOf(LlmMessage("system", system), userMsg)
@@ -848,6 +865,8 @@ NEVER use out_of_scope for that case.""".trimIndent()
                常见说法对应：实木/木板/木方/木条→松木，钢管/铁管/钢材→低碳钢，不锈钢/不锈铁/304钢/316钢→不锈钢304，
                铝管/铝型材（未给型号）→铝合金；材料库没有的牌号用最接近的内置材料
                （白色金属管可能是不锈钢也可能是铝合金，按用户描述判断；不确定就追问，不要默认）；
+               注意：上述归并只适用于"泛称"；用户说出具体名称（如榆木、橡木、桦木、杉木等）
+               时一律原样使用该名称，禁止归并或替换成松木等其他材料；
             6. 材料名称用常见中文名；如果用户提到具体型材/型钢型号，材料字段必须用精确名称
                （材料库内置对应截面特性 A/I/J，求解器自动按真实值计算，不要写 wall_t）：
                - 铝型材："欧标2020铝型材" / "欧标3030铝型材" / "欧标4040铝型材" / "欧标5050铝型材"
@@ -1129,6 +1148,8 @@ NEVER use out_of_scope for that case.""".trimIndent()
                常见说法对应：实木/木板/木方/木条→松木，钢管/铁管/钢材→低碳钢，不锈钢/不锈铁/304钢/316钢→不锈钢304，
                铝管/铝型材（未给型号）→铝合金；材料库没有的牌号用最接近的内置材料
                （白色金属管可能是不锈钢也可能是铝合金，按用户描述判断；不确定就追问，不要默认）；
+               注意：上述归并只适用于"泛称"；用户说出具体名称（如榆木、橡木、桦木、杉木等）
+               时一律原样使用该名称，禁止归并或替换成松木等其他材料；
             7. 材料名称用常见中文名；提到型材/型钢型号时用精确名称（A/I/J 由材料库给出，不要写 wall_t）：
                - 铝型材："欧标2020铝型材"/"欧标3030铝型材"/"欧标4040铝型材"/"欧标5050铝型材"
                  （截面写 20×20 / 30×30 / 40×40 / 50×50）；
